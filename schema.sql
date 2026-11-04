@@ -37,7 +37,7 @@ create table if not exists public.rental_orders (
   total_amount numeric(14,2) not null default 0,
   deposit_amount numeric(14,2) not null default 0,
   payment_status text not null default 'dp_unearned'
-    check (payment_status in ('dp_unearned','fully_paid')),
+    check (payment_status in ('dp_unearned','partially_paid','unpaid','fully_paid')),
   order_status text not null default 'booked'
     check (order_status in ('booked','active_rent','completed','cancelled')),
   created_at timestamptz not null default now(),
