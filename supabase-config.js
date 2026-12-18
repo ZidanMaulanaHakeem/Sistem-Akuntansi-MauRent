@@ -70,7 +70,33 @@ const DemoDB = {
     maint:[{id:'m1',item_id:'i2',maintenance_type:'post_event_check',title:'Cek wireless mic',description:'Battery & receiver check',scheduled_date:'2026-09-28',completion_date:null,cost:350000,technician_name:'Andi',status:'in_progress',units:2,created_at:new Date().toISOString()}],
     revenue:[{id:'r1',order_id:'o1',transaction_date:'2026-09-27',amount_recognized:3000000,revenue_type:'unearned_revenue',notes:'DP booking'}],payments:[],refunds:[],rentalAudit:[],maintenanceAudit:[]};return this.save(db)}
 };
-async function apiList(table){if(sb){const rpc={inventory_financial:'list_inventory_financial',rental_orders_financial:'list_rental_orders_financial',rental_order_items_financial:'list_rental_order_items_financial'}[table];if(rpc){const {data,error}=await sb.rpc(rpc);if(error)throw error;return data||[]}const source={inventory_operational:'inventory_operational',rental_orders_operational:'rental_orders_operational',rental_order_items_operational:'rental_order_items_operational'}[table]||table;let query=sb.from(source).select('*');if(!['inventory_operational','rental_order_items','rental_order_items_financial','rental_order_items_operational','revenue_records','accounting_journal_lines','accounting_accounts','accounting_periods'].includes(table))query=query.order(['rental_order_audit_log','maintenance_audit_log'].includes(table)?'occurred_at':'created_at',{ascending:false});const {data,error}=await query;if(error)throw error;return data||[]}const d=DemoDB.load();return table.startsWith('inventory_')?d.items:table.startsWith('rental_orders')?d.orders:table.startsWith('rental_order_items')?d.orderItems:table==='equipment_maintenances'?d.maint:table==='revenue_records'?d.revenue:table==='rental_payments'?d.payments||[]:table==='rental_order_refunds'?d.refunds||[]:table==='rental_order_audit_log'?d.rentalAudit||[]:table==='maintenance_audit_log'?d.maintenanceAudit||[]:table==='accounting_accounts'?d.accountingAccounts:table==='accounting_journal_entries'?d.accountingEntries:table==='accounting_journal_lines'?d.accountingLines:table==='accounting_periods'?[]:d.profiles}
+async function apiList(table){
+  if(sb){
+    const rpc={inventory_financial:'list_inventory_financial',rental_orders_financial:'list_rental_orders_financial',rental_order_items_financial:'list_rental_order_items_financial'}[table];
+    if(rpc){const {data,error}=await sb.rpc(rpc);if(error)throw error;return data||[]}
+    const source={inventory_operational:'inventory_operational',rental_orders_operational:'rental_orders_operational',rental_order_items_operational:'rental_order_items_operational'}[table]||table;
+    let query=sb.from(source).select('*');
+    if(!['inventory_operational','rental_order_items','rental_order_items_financial','rental_order_items_operational','revenue_records','accounting_journal_lines','accounting_accounts','accounting_periods'].includes(table)){
+      query=query.order(['rental_order_audit_log','maintenance_audit_log'].includes(table)?'occurred_at':'created_at',{ascending:false});
+    }
+    if(['revenue_records','rental_payments'].includes(table)){
+      query=query.order('id',{ascending:true});
+      const rows=[];
+      for(let from=0;;from+=1000){
+        const {data,error}=await query.range(from,from+999);
+        if(error)throw error;
+        const page=data||[];
+        rows.push(...page);
+        if(page.length<1000)return rows;
+      }
+    }
+    const {data,error}=await query;
+    if(error)throw error;
+    return data||[];
+  }
+  const d=DemoDB.load();
+  return table.startsWith('inventory_')?d.items:table.startsWith('rental_orders')?d.orders:table.startsWith('rental_order_items')?d.orderItems:table==='equipment_maintenances'?d.maint:table==='revenue_records'?d.revenue:table==='rental_payments'?d.payments||[]:table==='rental_order_refunds'?d.refunds||[]:table==='rental_order_audit_log'?d.rentalAudit||[]:table==='maintenance_audit_log'?d.maintenanceAudit||[]:table==='accounting_accounts'?d.accountingAccounts:table==='accounting_journal_entries'?d.accountingEntries:table==='accounting_journal_lines'?d.accountingLines:table==='accounting_periods'?[]:d.profiles
+}
 async function apiInsert(table,row){if(sb){if(table==='inventory_items'){const {data,error}=await sb.rpc('save_inventory_item',{p_id:null,p_item:row});if(error)throw error;return {id:data}}const {data,error}=await sb.from(table).insert(row).select().single();if(error)throw error;return data}const d=DemoDB.load(),map={inventory_items:'items',rental_orders:'orders',rental_order_items:'orderItems',equipment_maintenances:'maint',revenue_records:'revenue'};row.id=row.id||crypto.randomUUID();d[map[table]].push(row);DemoDB.save(d);return row}
 async function apiUpdate(table,id,patch){if(sb){if(table==='inventory_items'){const {data,error}=await sb.rpc('save_inventory_item',{p_id:id,p_item:patch});if(error)throw error;return {id:data}}const {data,error}=await sb.from(table).update(patch).eq('id',id).select().single();if(error)throw error;return data}const d=DemoDB.load(),map={inventory_items:'items',rental_orders:'orders',equipment_maintenances:'maint',revenue_records:'revenue'};const a=d[map[table]],x=a.find(v=>v.id===id);if(!x)throw new Error(`${table} record tidak ditemukan`);Object.assign(x,patch);DemoDB.save(d);return x}
 async function apiDelete(table,id){if(sb){const {error}=await sb.from(table).delete().eq('id',id);if(error)throw error;return}const d=DemoDB.load(),map={inventory_items:'items',rental_orders:'orders',rental_order_items:'orderItems',equipment_maintenances:'maint',revenue_records:'revenue'};d[map[table]]=d[map[table]].filter(v=>v.id!==id);DemoDB.save(d)}
