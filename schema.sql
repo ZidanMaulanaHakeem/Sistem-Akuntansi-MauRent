@@ -159,8 +159,8 @@ language plpgsql security definer set search_path = public as $$
 begin
   insert into public.users_profile(id,full_name,role)
   values(new.id, coalesce(new.raw_user_meta_data->>'full_name','MauRent User'),
-         coalesce(new.raw_user_meta_data->>'role','crew_technician'))
-  on conflict(id) do update set full_name=excluded.full_name, role=excluded.role;
+         'crew_technician')
+  on conflict(id) do update set full_name=excluded.full_name;
   return new;
 end $$;
 
