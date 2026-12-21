@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MauRent — SIA Rental</title>
+<link rel="icon" type="image/png" href="assets/maurent-logo.png">
+<script src="https://cdn.tailwindcss.com"></script>
+<script>tailwind.config={theme:{extend:{colors:{indigo:'#4F46E5',amber:'#F59E0B',emerald:'#10B981',slate:'#0F172A'}}}}</script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="light-theme.css">
+</head>
+<body class="min-h-screen">
+<div id="authScreen" class="fixed inset-0 z-50 grid place-items-center">
+  <div class="w-full max-w-md p-6">
+    <div class="panel p-7">
+      <div class="flex items-center gap-3 mb-6"><img class="brand-logo brand-logo-login" src="assets/maurent-logo.png" alt="Logo MauRent"><div><h1 class="text-xl font-black">Sistem Akuntansi</h1><p class="text-xs text-slate-400">Rental Control</p></div></div>
+      <div class="flex gap-2 mb-5"><button id="loginTab" class="tab active">Login</button><button id="registerTab" class="tab">Register</button></div>
+      <form id="authForm" class="space-y-4">
+        <div id="nameWrap" class="hidden"><label>Nama Lengkap</label><input id="authName" class="input" placeholder="Nama lengkap"></div>
+        <div><label>Email</label><input id="authEmail" type="email" class="input" required placeholder="nama@email.com"></div>
+        <div><label>Password</label><input id="authPassword" type="password" minlength="6" class="input" required placeholder="Minimal 6 karakter"></div>
+        <div id="roleWrap" class="hidden"><label>Role</label><select id="authRole" class="input"><option value="crew_technician">Crew Technician</option><option value="admin" disabled>Admin — ditetapkan administrator</option><option value="finance" disabled>Finance — ditetapkan administrator</option></select><p class="text-xs text-slate-500 mt-1">Akun Admin dan Finance harus ditetapkan oleh administrator di Supabase.</p></div>
+        <button class="btn-primary w-full" type="submit"><i class="fa-solid fa-right-to-bracket mr-2"></i><span id="authSubmit">Masuk</span></button>
+        <p id="authMessage" class="text-sm text-amber-300"></p>
+      </form>
+      <button id="demoLaunch" class="btn-secondary w-full mt-3" type="button"><i class="fa-solid fa-eye mr-2"></i>Buka Demo Tanpa Login</button>
+      <p class="text-xs text-slate-500 mt-4">Mode Demo menggunakan data contoh yang tersimpan di browser ini, tanpa mengakses database Supabase.</p>
+    </div>
+  </div>
+</div>
+
+<div id="appShell" class="hidden min-h-screen">
+<aside id="sidebar" class="sidebar">
+  <div class="sidebar-brand p-5 flex items-center gap-3"><img class="brand-logo" src="assets/maurent-logo.png" alt="Logo MauRent"><div class="brand-text"><small>SIA RENTAL EVENT</small></div></div>
+  <nav class="px-3 space-y-1">
+    <button class="nav-item active" data-page="dashboard"><i class="fa-solid fa-gauge"></i><span>Dashboard</span></button>
+    <button class="nav-item" data-page="inventory"><i class="fa-solid fa-boxes-stacked"></i><span>Inventory</span></button>
+    <button class="nav-item" data-page="rentals"><i class="fa-solid fa-calendar-days"></i><span>Rental Orders</span></button>
+    <button class="nav-item" data-page="maintenance"><i class="fa-solid fa-screwdriver-wrench"></i><span>Maintenance</span></button>
+    <button class="nav-item" data-page="revenue"><i class="fa-solid fa-chart-line"></i><span>Revenue Ledger</span></button>
+    <button class="nav-item" data-page="reports"><i class="fa-solid fa-file-invoice-dollar"></i><span>Laporan Keuangan</span></button>
+  </nav>
+  <div class="mt-auto p-4"><div class="user-card"><div class="avatar" id="userAvatar">M</div><div class="min-w-0"><b id="sideUser">MauRent User</b><small id="sideRole">Crew</small></div><button id="logoutBtn" title="Logout"><i class="fa-solid fa-arrow-right-from-bracket"></i></button></div></div>
+</aside>
+<main class="main">
+<header class="topbar"><button id="collapseBtn" class="icon-btn" aria-label="Toggle sidebar"><i class="fa-solid fa-bars"></i></button><div><h2 id="pageTitle">Dashboard</h2><p id="pageSub" class="text-xs text-slate-500">Operational overview & accounting monitor</p></div><div class="topbar-user"><b id="headerUser">MauRent User</b><span id="headerRole">Crew</span></div><div class="topbar-actions"><button id="notificationBtn" class="icon-btn notification-button" title="Pusat notifikasi" aria-label="Buka pusat notifikasi" onclick="openDashboardNotifications()"><i class="fa-regular fa-bell"></i><span id="notificationCount" class="notification-count">0</span></button><span id="modeBadge" class="badge badge-indigo">DEMO MODE</span><button id="refreshBtn" class="icon-btn" title="Muat ulang data" aria-label="Muat ulang data"><i class="fa-solid fa-rotate"></i></button></div></header>
+<section id="page-dashboard" class="page p-6"></section>
+<section id="page-inventory" class="page p-6 hidden"></section>
+<section id="page-rentals" class="page p-6 hidden"></section>
+<section id="page-maintenance" class="page p-6 hidden"></section>
+<section id="page-revenue" class="page p-6 hidden"></section>
+<section id="page-reports" class="page p-6 hidden"></section>
+</main></div>
+
+<div id="modal" class="modal hidden"><div class="modal-card"><div class="modal-head"><h3 id="modalTitle">Form</h3><button id="modalClose" class="icon-btn"><i class="fa-solid fa-xmark"></i></button></div><div id="modalBody"></div></div></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+<script src="supabase-config.js"></script><script src="app.js"></script>
+</body></html>
