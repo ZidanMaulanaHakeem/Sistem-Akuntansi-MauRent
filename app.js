@@ -353,7 +353,19 @@ function renderDashboard(){
   const periodValid=Boolean(start&&end&&start<=end);
   const matchesPeriod=value=>periodValid&&value>=start&&value<=end;
   const adjustedDateDataIncomplete=Boolean(state.dateAdjustmentError||state.transactionDateAdjustmentError||state.transactionDateAuditError);
-  const rows=journalRows(),accountsByCode=new Map(state.accounts.map(account=>[account.account_code,account]));
+  const dateAuditErrors=[
+    ['rental_accounting_date_adjustments',state.dateAdjustmentError],
+    ['rental_transaction_date_adjustment_queue',state.transactionDateAdjustmentError],
+    ['rental_transaction_date_audit_log',state.transactionDateAuditError]
+  ].filter(([,error])=>error);
+  const queryErrorDetails=errors=>{
+    if(!errors.length)return '';
+    const schemaCacheUnavailable=errors.some(([,error])=>error.code==='PGRST205');
+    return `<details class="mt-2"><summary>Lihat detail teknis sumber data</summary>${schemaCacheUnavailable?'<p class="mt-2">Supabase PostgREST tidak menemukan tabel pada schema cache. Pastikan migration terkait sudah diterapkan pada project ini; jika sudah, minta reload schema cache API. Dashboard memakai basis as-issued sampai pembacaan audit berhasil; basis as-adjusted belum tersedia.</p>':''}<ul class="mt-2">${errors.map(([source,error])=>`<li><code>${source}</code>${error.code?` (${escapeHtml(error.code)})`:''}: ${escapeHtml(error.message||'Permintaan data gagal')}</li>`).join('')}</ul></details>`;
+  };
+  // If date audit sources are unavailable, use original posted dates (as-issued) and label them clearly.
+  const dashboardUsesIssuedDates=adjustedDateDataIncomplete;
+  const rows=journalRows(!dashboardUsesIssuedDates),accountsByCode=new Map(state.accounts.map(account=>[account.account_code,account]));
   const accountMovement=(code,from,to,normal='credit')=>{
     const account=accountsByCode.get(code);
     if(!account)return 0;
@@ -410,18 +422,18 @@ function renderDashboard(){
     ?`<div class="table-wrap"><table class="data-table"><thead><tr><th>Rank</th><th>Nama Barang</th><th>Kategori</th><th>${productSortLabel('units','Total Disewa')}</th><th>${productSortLabel('transactions','Jumlah Transaksi')}</th>${canViewRevenue()?`<th>${productSortLabel('revenue','Pendapatan')}</th>`:''}</tr></thead><tbody>${sortedProductRows.map((row,index)=>`<tr><td>${index+1}</td><td><b>${escapeHtml(row.item.name)}</b><small class="block text-slate-500">${escapeHtml(row.item.item_code||'')}</small></td><td>${escapeHtml(row.item.category||'-')}</td><td>${row.units}</td><td>${row.transactions}</td>${canViewRevenue()?`<td>${productRevenueCell(row)}</td>`:''}</tr>`).join('')}</tbody></table></div>`
     :'<div class="empty">Data master barang belum tersedia.</div>';
   const productAnalyticsMarkup=`<section class="panel product-analytics mb-5"><div class="product-analytics-heading"><div><span class="kicker">PRODUCT RENTAL ANALYTICS</span><h3 class="text-xl font-bold mt-1">Barang paling sering disewa</h3><p class="text-xs text-slate-500 mt-1">Periode ${fmtDate(start)} — ${fmtDate(end)} · tanggal mulai rental (start_date), order dibatalkan tidak dihitung.</p></div><span class="badge badge-indigo">${productRows.length} barang</span></div><div class="report-note mb-4">Satu transaksi dihitung per barang per order (unik), sedangkan total unit dan subtotal mengakumulasi seluruh baris detail barang. Nilai pendapatan adalah subtotal kontrak pada rental_order_items, bukan pengakuan pendapatan jurnal. Detail yang tidak tersedia tidak direkonstruksi.</div><div class="grid grid-cols-1 xl:grid-cols-2 gap-5"><div><h4 class="font-bold mb-2">Top 5 Most Rented Products</h4>${productTopMarkup}</div><div><h4 class="font-bold mb-2">Ranking jumlah order per barang</h4><div class="chart-container product-rental-chart-container" style="height:${Math.max(260,productRows.length*34)}px"><canvas id="productRentalsChart" aria-label="Grafik jumlah order per barang"></canvas></div></div></div><div class="mt-5"><h4 class="font-bold mb-2">Ranking Seluruh Barang</h4>${productRowsMarkup}</div></section>`;
-  const cashTransactions=rentalCashTransactions();
+  const cashTransactions=rentalCashTransactions(!dashboardUsesIssuedDates);
   const activeOrders=state.orders.filter(order=>order.order_status==='active_rent').length;
   const completedOrders=state.orders.filter(order=>order.order_status==='completed'&&matchesPeriod(order.end_date)).length;
   const uniqueCustomers=new Set(periodOrders.map(order=>String(order.customer_name||'').trim().toLocaleLowerCase()).filter(Boolean)).size;
-  const earned=canViewRevenue()&&!state.financialError&&!adjustedDateDataIncomplete?accountMovement('4101',start,end):0;
+  const earned=canViewRevenue()&&!state.financialError?accountMovement('4101',start,end):0;
   const periodRevenue=earned;
-  const cashReceived=canViewRevenue()&&!state.financialError&&!state.paymentError&&!adjustedDateDataIncomplete
+  const cashReceived=canViewRevenue()&&!state.financialError&&!state.paymentError
     ?cashTransactions.filter(row=>row.type!=='Refund'&&!row.isTest&&matchesPeriod(row.date)).reduce((sum,row)=>sum+row.amount,0)
     :null;
   const receivableAccount=accountsByCode.get('1201');
-  const receivableBalance=canViewRevenue()&&!state.financialError&&!adjustedDateDataIncomplete&&receivableAccount?rows.filter(row=>row.account.id===receivableAccount.id&&row.entry.entry_date<=end).reduce((sum,row)=>sum+Number(row.line.debit)-Number(row.line.credit),0):null;
-  const maintenanceExpense=canViewRevenue()&&!state.financialError&&!adjustedDateDataIncomplete?accountMovement('5101',start,end,'debit'):0;
+  const receivableBalance=canViewRevenue()&&!state.financialError&&receivableAccount?rows.filter(row=>row.account.id===receivableAccount.id&&row.entry.entry_date<=end).reduce((sum,row)=>sum+Number(row.line.debit)-Number(row.line.credit),0):null;
+  const maintenanceExpense=canViewRevenue()&&!state.financialError?accountMovement('5101',start,end,'debit'):0;
   const upcomingOrders=state.orders.filter(order=>['booked','active_rent'].includes(order.order_status)&&order.end_date>=today()).sort((a,b)=>a.start_date.localeCompare(b.start_date)).slice(0,6);
   const recentOrders=[...periodOrders].sort((a,b)=>b.start_date.localeCompare(a.start_date)||b.end_date.localeCompare(a.end_date)).slice(0,5);
   const outstandingOrders=canViewRevenue()&&!state.financialError?state.orders.filter(order=>order.order_status!=='cancelled'&&matchesPeriod(order.start_date)&&rentalContractOutstanding(order)>0).slice(0,5):[];
@@ -438,31 +450,28 @@ function renderDashboard(){
   const legacyRecognitionCount=legacyRentalRecognitionMismatches().length;
   const recognitionWarning=canViewRevenue()&&!state.financialError
     ?state.recognitionAdjustmentError
-      ?'<div class="report-note mb-5">Status koreksi pengakuan periode tidak dapat diverifikasi. Terapkan migration lokal periode transaksi dan muat ulang.</div>'
+      ?`<div class="report-note mb-5">Status koreksi pengakuan periode tidak dapat diverifikasi. Periksa apakah migration periode transaksi sudah diterapkan dan akses tabel tersedia.${queryErrorDetails([['rental_recognition_adjustment_queue',state.recognitionAdjustmentError]])}</div>`
       :state.dateAdjustmentError
-        ?'<div class="report-note mb-5">Audit tanggal transaksi dan tanggal posting tidak dapat diverifikasi; tinjau Revenue Ledger sebelum menilai arus kas.</div>'
-      :`${state.recognitionAdjustments.some(row=>row.status==='pending')?`<div class="report-note mb-5">${state.recognitionAdjustments.filter(row=>row.status==='pending').length} pengakuan pendapatan menunggu permintaan koreksi Admin dan alur approval Finance. Laporan periode tertutup tidak diubah.</div>`:''}${state.transactionDateAdjustments.some(row=>['pending_approval','approved'].includes(row.status))?`<div class="report-note mb-5">${state.transactionDateAdjustments.filter(row=>['pending_approval','approved'].includes(row.status)).length} koreksi tanggal menunggu persetujuan Finance atau posting Finance berbeda pengguna; basis as-adjusted belum mencakupnya.</div>`:''}${state.transactionDateAdjustmentError?'<div class="report-note mb-5">Antrean koreksi tanggal tidak dapat diverifikasi; laporan as-adjusted belum dapat dipastikan lengkap.</div>':''}${state.periodReportSnapshotError?'<div class="report-note mb-5">Snapshot as-issued tidak dapat diverifikasi dari backend.</div>':''}${legacyRecognitionCount?`<div class="report-note mb-5">${legacyRecognitionCount} jurnal completion lama berbeda dari tanggal akhir rental. Histori tidak diubah otomatis; tinjau melalui kebijakan koreksi periode.</div>`:''}`
+        ?`<div class="report-note mb-5">Audit tanggal transaksi dan tanggal posting tidak dapat diverifikasi; tinjau Revenue Ledger sebelum menilai arus kas.${queryErrorDetails(dateAuditErrors)}</div>`
+      :`${state.recognitionAdjustments.some(row=>row.status==='pending')?`<div class="report-note mb-5">${state.recognitionAdjustments.filter(row=>row.status==='pending').length} pengakuan pendapatan menunggu permintaan koreksi Admin dan alur approval Finance. Laporan periode tertutup tidak diubah.</div>`:''}${state.transactionDateAdjustments.some(row=>['pending_approval','approved'].includes(row.status))?`<div class="report-note mb-5">${state.transactionDateAdjustments.filter(row=>['pending_approval','approved'].includes(row.status)).length} koreksi tanggal menunggu persetujuan Finance atau posting Finance berbeda pengguna; basis as-adjusted belum mencakupnya.</div>`:''}${state.transactionDateAdjustmentError?`<div class="report-note mb-5">Antrean koreksi tanggal tidak dapat diverifikasi; laporan as-adjusted belum dapat dipastikan lengkap.${queryErrorDetails([['rental_transaction_date_adjustment_queue',state.transactionDateAdjustmentError]])}</div>`:''}${state.periodReportSnapshotError?'<div class="report-note mb-5">Snapshot as-issued tidak dapat diverifikasi dari backend.</div>':''}${legacyRecognitionCount?`<div class="report-note mb-5">${legacyRecognitionCount} jurnal completion lama berbeda dari tanggal akhir rental. Histori tidak diubah otomatis; tinjau melalui kebijakan koreksi periode.</div>`:''}`
     :'';
   const paymentNotice='';
-  const financialDataUnavailable=Boolean(state.financialError||adjustedDateDataIncomplete);
+  const financialDataUnavailable=Boolean(state.financialError);
   const financialValue=value=>financialDataUnavailable?'—':money(value);
-  const financialUnavailableMessage=state.financialError
-    ?'Data Supabase belum dapat diverifikasi.'
-    :'Audit tanggal transaksi belum lengkap; nilai ditahan agar tidak memakai tanggal posting yang keliru.';
+  const financialUnavailableMessage='Data jurnal Supabase belum dapat diverifikasi.';
+  const financeBasisLabel=dashboardUsesIssuedDates?'basis as-issued (tanggal posting asli; audit tanggal belum lengkap)':'basis as-adjusted (tanggal efektif setelah koreksi terposting)';
   const financialMetrics=canViewRevenue()
-    ?`<section class="dashboard-financial-kpis mb-5" aria-labelledby="dashboardFinancialTitle"><div class="dashboard-section-heading"><div><span class="kicker">ACCOUNTING SNAPSHOT</span><h3 id="dashboardFinancialTitle">Ringkasan Keuangan</h3><p>Tanggal pengakuan dan jurnal terposting · periode ${fmtDate(start)} — ${fmtDate(end)}</p></div></div>${financialDataUnavailable?`<div class="report-note mb-4" role="status">${escapeHtml(financialUnavailableMessage)} ${state.financialError?'<button class="btn-secondary ml-2" onclick="load()">Coba lagi</button>':''}</div>`:''}<div class="grid-auto"><div class="metric"><span class="kicker">Total Pendapatan Diakui</span><div class="value">${financialValue(earned)}</div><span class="text-xs text-slate-500">saldo kredit bersih akun 4101 · tanggal jurnal efektif</span></div><div class="metric"><span class="kicker">Pendapatan Per Bulan dalam Rentang</span><div class="value">${financialValue(periodRevenue)}</div><span class="text-xs text-slate-500">total pendapatan akuntansi pada filter aktif</span></div><div class="metric"><span class="kicker">Penerimaan Kas/Bank</span><div class="value">${cashReceived===null?'—':money(cashReceived)}</div><span class="text-xs text-slate-500">${state.paymentError?'Data penerimaan belum dapat diverifikasi.':'tanggal DP/pelunasan aktual · tanpa refund'}</span></div><div class="metric"><span class="kicker">Saldo Piutang Usaha</span><div class="value">${receivableBalance===null?'—':money(receivableBalance)}</div><span class="text-xs text-slate-500">saldo akun 1201 sampai ${fmtDate(end)}</span></div><div class="metric"><span class="kicker">Beban Maintenance</span><div class="value">${financialValue(maintenanceExpense)}</div><span class="text-xs text-slate-500">saldo debit bersih akun 5101 pada periode</span></div></div></section>`
+    ?`<section class="dashboard-financial-kpis mb-5" aria-labelledby="dashboardFinancialTitle"><div class="dashboard-section-heading"><div><span class="kicker">ACCOUNTING SNAPSHOT</span><h3 id="dashboardFinancialTitle">Ringkasan Keuangan</h3><p>${financeBasisLabel} · periode ${fmtDate(start)} — ${fmtDate(end)}</p></div></div>${financialDataUnavailable?`<div class="report-note mb-4" role="status">${escapeHtml(financialUnavailableMessage)} ${state.financialError?'<button class="btn-secondary ml-2" onclick="load()">Coba lagi</button>':''}</div>`:''}<div class="grid-auto"><div class="metric"><span class="kicker">Total Pendapatan Diakui</span><div class="value">${financialValue(earned)}</div><span class="text-xs text-slate-500">saldo kredit bersih akun 4101 · tanggal jurnal efektif</span></div><div class="metric"><span class="kicker">Pendapatan Per Bulan dalam Rentang</span><div class="value">${financialValue(periodRevenue)}</div><span class="text-xs text-slate-500">total pendapatan akuntansi pada filter aktif</span></div><div class="metric"><span class="kicker">Penerimaan Kas/Bank</span><div class="value">${cashReceived===null?'—':money(cashReceived)}</div><span class="text-xs text-slate-500">${state.paymentError?'Data penerimaan belum dapat diverifikasi.':'tanggal DP/pelunasan aktual · tanpa refund'}</span></div><div class="metric"><span class="kicker">Saldo Piutang Usaha</span><div class="value">${receivableBalance===null?'—':money(receivableBalance)}</div><span class="text-xs text-slate-500">saldo akun 1201 sampai ${fmtDate(end)}</span></div><div class="metric"><span class="kicker">Beban Maintenance</span><div class="value">${financialValue(maintenanceExpense)}</div><span class="text-xs text-slate-500">saldo debit bersih akun 5101 pada periode</span></div></div></section>`
     :'';
   const financeChartPanel=(id,title,description,label,ready,message)=>`<div class="panel chart-panel"><div class="chart-heading"><div><h3 class="font-bold">${title}</h3><p class="text-xs text-slate-500">${description}</p></div></div><div class="chart-container">${ready?`<canvas id="${id}" aria-label="${label}"></canvas>`:`<div class="chart-empty" role="status">${escapeHtml(message)}</div>`}</div></div>`;
   const operationalChartsMarkup=`<div class="panel chart-panel"><div class="chart-heading"><div><h3 class="font-bold">Volume Pesanan Rental</h3><p class="text-xs text-slate-500">Jumlah order mulai per hari/bulan dalam filter aktif</p></div></div><div class="chart-container"><canvas id="ordersChart" aria-label="Grafik jumlah transaksi rental"></canvas></div></div><div class="panel chart-panel"><div class="chart-heading"><div><h3 class="font-bold">Aktif dan Selesai</h3><p class="text-xs text-slate-500">Booking menurut tanggal mulai, rental selesai menurut tanggal akhir, aktif saat ini menurut rentang operasional</p></div></div><div class="chart-container"><canvas id="statusChart" aria-label="Grafik rental aktif dan selesai"></canvas></div></div><div class="panel chart-panel"><div class="chart-heading"><div><h3 class="font-bold">Pelanggan Aktif</h3><p class="text-xs text-slate-500">Pelanggan unik berdasarkan tanggal mulai rental</p></div></div><div class="chart-container"><canvas id="customerChart" aria-label="Grafik pelanggan aktif"></canvas></div></div><div class="panel chart-panel"><div class="chart-heading"><div><h3 class="font-bold">Utilisasi Inventory Saat Ini</h3><p class="text-xs text-slate-500">Unit disewa, maintenance, dan siap dari master inventory</p></div></div><div class="chart-container"><canvas id="inventoryUtilizationChart" aria-label="Grafik utilisasi inventory"></canvas></div></div>`;
-  const financeChartsReady=canViewRevenue()&&!state.financialError&&!adjustedDateDataIncomplete;
-  const financeChartUnavailableMessage=state.financialError
-    ?'Data jurnal Supabase belum dapat diverifikasi.'
-    :'Audit tanggal belum lengkap; grafik tidak ditampilkan agar tanggal tidak menyesatkan.';
+  const financeChartsReady=canViewRevenue()&&!state.financialError;
+  const financeChartUnavailableMessage='Data jurnal Supabase belum dapat diverifikasi.';
   const financeChartsMarkup=canViewRevenue()
-    ?`<section class="dashboard-financial-charts" aria-labelledby="dashboardFinancialChartsTitle"><div class="dashboard-section-heading"><div><span class="kicker">POSTED ACCOUNTING DATA</span><h3 id="dashboardFinancialChartsTitle">Grafik Keuangan</h3><p>Pendapatan memakai jurnal akun 4101; penerimaan memakai tanggal kas DP/pelunasan aktual.</p></div></div><div class="grid grid-cols-1 xl:grid-cols-2 gap-5">${financeChartPanel('revenueChart','Tren Pendapatan','Pendapatan bersih akun 4101 menurut periode jurnal efektif.','Grafik tren pendapatan akuntansi',financeChartsReady,financeChartUnavailableMessage)}${financeChartPanel('cashChart','Penerimaan Kas/Bank','DP dan pelunasan menurut tanggal penerimaan aktual; refund mengurangi arus kas bersih.','Grafik penerimaan kas rental',financeChartsReady&&!state.paymentError,state.paymentError?'Data penerimaan belum dapat diverifikasi.':financeChartUnavailableMessage)}${financeChartPanel('categoryChart','Pendapatan berdasarkan Kategori','Alokasi proporsional dari pendapatan completion pada jurnal terposting.','Grafik pendapatan akuntansi berdasarkan kategori',financeChartsReady,financeChartUnavailableMessage)}</div></section>`
+    ?`<section class="dashboard-financial-charts" aria-labelledby="dashboardFinancialChartsTitle"><div class="dashboard-section-heading"><div><span class="kicker">POSTED ACCOUNTING DATA</span><h3 id="dashboardFinancialChartsTitle">Grafik Keuangan</h3><p>${financeBasisLabel}; grafik menggunakan tanggal jurnal/penerimaan sesuai basis yang ditampilkan pada KPI.</p></div></div><div class="grid grid-cols-1 xl:grid-cols-2 gap-5">${financeChartPanel('revenueChart','Tren Pendapatan','Pendapatan bersih akun 4101 menurut periode jurnal efektif.','Grafik tren pendapatan akuntansi',financeChartsReady,financeChartUnavailableMessage)}${financeChartPanel('cashChart','Penerimaan Kas/Bank','DP dan pelunasan menurut tanggal penerimaan aktual; refund mengurangi arus kas bersih.','Grafik penerimaan kas rental',financeChartsReady&&!state.paymentError,state.paymentError?'Data penerimaan belum dapat diverifikasi.':financeChartUnavailableMessage)}${financeChartPanel('categoryChart','Pendapatan berdasarkan Kategori','Alokasi proporsional dari pendapatan completion pada jurnal terposting.','Grafik pendapatan akuntansi berdasarkan kategori',financeChartsReady,financeChartUnavailableMessage)}</div></section>`
     :'';
   const adjustedDataNotice=canViewRevenue()&&adjustedDateDataIncomplete
-    ?'<div class="report-note mb-5">Data pemetaan tanggal ekonomis atau audit koreksi belum lengkap. KPI dan grafik finansial tetap ditampilkan dalam status tidak tersedia agar tanggal posting tidak keliru ditampilkan sebagai tanggal transaksi. Periksa akses tabel audit/pemetaan dan migration tanggal.</div>'
+    ?`<div class="report-note mb-5" role="status"><b>Mode tanggal as-issued aktif.</b> Sumber audit/pemetaan tanggal belum lengkap, jadi KPI dan grafik keuangan ditampilkan memakai tanggal jurnal/penerimaan asli yang tersimpan. Angka ini bukan basis as-adjusted. Setelah tabel audit tersedia dan data berhasil dimuat ulang, dashboard kembali memakai tanggal efektif hasil koreksi.${queryErrorDetails(dateAuditErrors)}</div>`
     :'';
   const chartsMarkup=`<section class="dashboard-operational-charts mb-5" aria-labelledby="dashboardOperationalChartsTitle"><div class="dashboard-section-heading"><div><span class="kicker">OPERATIONS</span><h3 id="dashboardOperationalChartsTitle">Grafik Operasional</h3></div></div><div class="grid grid-cols-1 xl:grid-cols-2 gap-5">${operationalChartsMarkup}</div></section>${financeChartsMarkup}`;
   const eventMarkup=upcomingOrders.map(order=>`<div class="activity-row"><div><b>${order.event_name}</b><p class="text-xs text-slate-500">${order.customer_name} · ${fmtDate(order.start_date)} — ${fmtDate(order.end_date)}</p></div>${badge(order.order_status)}</div>`).join('')||'<div class="empty">Tidak ada rental mendatang.</div>';
@@ -1487,7 +1496,7 @@ $('#loginTab').onclick=()=>setAuthMode('login');$('#registerTab').onclick=()=>se
 const sidebar=$('#sidebar'),navigationButton=$('#collapseBtn'),mobileNavigation=window.matchMedia('(max-width: 800px)');
 function closeMobileNavigation(){
   sidebar.classList.remove('mobile-open');sidebar.inert=mobileNavigation.matches;
-  $('#navBackdrop').classList.remove('visible');document.body.classList.remove('mobile-nav-open');
+  $('#navBackdrop')?.classList.remove('visible');document.body.classList.remove('mobile-nav-open');
   navigationButton.setAttribute('aria-expanded','false');
 }
 sidebar.inert=mobileNavigation.matches;
@@ -1496,17 +1505,17 @@ $('#logoutBtn').onclick=async()=>{try{await signOut();state.session=null;state.p
 navigationButton.onclick=()=>{
   if(mobileNavigation.matches){
     const open=sidebar.classList.toggle('mobile-open');
-    sidebar.inert=!open;$('#navBackdrop').classList.toggle('visible',open);
+    sidebar.inert=!open;$('#navBackdrop')?.classList.toggle('visible',open);
     document.body.classList.toggle('mobile-nav-open',open);navigationButton.setAttribute('aria-expanded',String(open));
   }else{
     const collapsed=sidebar.classList.toggle('collapsed');
     navigationButton.setAttribute('aria-expanded',String(!collapsed));
   }
 };
-$('#navBackdrop').onclick=closeMobileNavigation;
+$('#navBackdrop')?.addEventListener('click',closeMobileNavigation);
 mobileNavigation.addEventListener('change',event=>{
   if(event.matches){sidebar.classList.remove('collapsed');closeMobileNavigation()}
-  else{sidebar.classList.remove('mobile-open');sidebar.inert=false;$('#navBackdrop').classList.remove('visible');document.body.classList.remove('mobile-nav-open');navigationButton.setAttribute('aria-expanded',String(!sidebar.classList.contains('collapsed')))}
+  else{sidebar.classList.remove('mobile-open');sidebar.inert=false;$('#navBackdrop')?.classList.remove('visible');document.body.classList.remove('mobile-nav-open');navigationButton.setAttribute('aria-expanded',String(!sidebar.classList.contains('collapsed')))}
 });
 $('#modalClose').onclick=closeModal;
 $('#modal').onclick=e=>{if(e.target.id==='modal')closeModal()};

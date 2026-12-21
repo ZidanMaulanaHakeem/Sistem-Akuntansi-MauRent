@@ -45,7 +45,7 @@ const DemoDB = {
       const advances=db.revenue.filter(x=>x.order_id===order.id&&x.revenue_type==='unearned_revenue');
       const advanceTotal=advances.reduce((sum,x)=>sum+Number(x.amount_recognized),0);
       if(advances.length&&advanceTotal<=Number(order.total_amount)){
-        for(const revenue of advances){revenue.revenue_type='earned_revenue';revenue.recognition_date||=order.end_date;revenueChanged=true}
+        for(const revenue of advances){revenue.revenue_type='earned_revenue';revenue.recognition_date||=db.accountingEntries.find(entry=>entry.source_type==='rental_completion'&&entry.source_id===order.id).entry_date;revenueChanged=true}
       }
     }
     if(revenueChanged)this.save(db);
@@ -68,9 +68,9 @@ const DemoDB = {
     orders:[{id:'o1',order_number:'MR-2026-001',customer_name:'PT Event Nusantara',event_name:'Corporate Summit',start_date:'2026-09-27',end_date:'2026-09-29',total_days:3,total_amount:6150000,deposit_amount:3000000,payment_status:'dp_unearned',order_status:'active_rent',created_at:new Date().toISOString()}],
     orderItems:[{id:'oi1',order_id:'o1',item_id:'i1',qty:3,price_per_day:250000,subtotal:2250000},{id:'oi2',order_id:'o1',item_id:'i4',qty:1,price_per_day:900000,subtotal:2700000}],
     maint:[{id:'m1',item_id:'i2',maintenance_type:'post_event_check',title:'Cek wireless mic',description:'Battery & receiver check',scheduled_date:'2026-09-28',completion_date:null,cost:350000,technician_name:'Andi',status:'in_progress',units:2,created_at:new Date().toISOString()}],
-    revenue:[{id:'r1',order_id:'o1',transaction_date:'2026-09-27',amount_recognized:3000000,revenue_type:'unearned_revenue',notes:'DP booking'}],payments:[],refunds:[],rentalAudit:[],maintenanceAudit:[],transactionDateAudit:[]};return this.save(db)}
+    revenue:[{id:'r1',order_id:'o1',transaction_date:'2026-09-27',amount_recognized:3000000,revenue_type:'unearned_revenue',notes:'DP booking'}],payments:[],refunds:[],rentalAudit:[],maintenanceAudit:[]};return this.save(db)}
 };
-async function apiList(table){if(sb){const rpc={inventory_financial:'list_inventory_financial',rental_orders_financial:'list_rental_orders_financial',rental_order_items_financial:'list_rental_order_items_financial'}[table];if(rpc){const {data,error}=await sb.rpc(rpc);if(error)throw error;return data||[]}const source={inventory_operational:'inventory_operational',rental_orders_operational:'rental_orders_operational',rental_order_items_operational:'rental_order_items_operational'}[table]||table;let query=sb.from(source).select('*');if(!['inventory_operational','rental_order_items','rental_order_items_financial','rental_order_items_operational','revenue_records','accounting_journal_lines','accounting_accounts','accounting_periods'].includes(table))query=query.order(['rental_order_audit_log','maintenance_audit_log'].includes(table)?'occurred_at':'created_at',{ascending:false});const {data,error}=await query;if(error)throw error;return data||[]}const d=DemoDB.load();return table.startsWith('inventory_')?d.items:table.startsWith('rental_orders')?d.orders:table.startsWith('rental_order_items')?d.orderItems:table==='equipment_maintenances'?d.maint:table==='revenue_records'?d.revenue:table==='rental_payments'?d.payments||[]:table==='rental_order_refunds'?d.refunds||[]:table==='rental_order_audit_log'?d.rentalAudit||[]:table==='maintenance_audit_log'?d.maintenanceAudit||[]:table==='rental_transaction_date_audit_log'?d.transactionDateAudit||[]:table==='accounting_accounts'?d.accountingAccounts:table==='accounting_journal_entries'?d.accountingEntries:table==='accounting_journal_lines'?d.accountingLines:['accounting_periods','accounting_period_report_snapshots'].includes(table)?[]:d.profiles}
+async function apiList(table){if(sb){const rpc={inventory_financial:'list_inventory_financial',rental_orders_financial:'list_rental_orders_financial',rental_order_items_financial:'list_rental_order_items_financial'}[table];if(rpc){const {data,error}=await sb.rpc(rpc);if(error)throw error;return data||[]}const source={inventory_operational:'inventory_operational',rental_orders_operational:'rental_orders_operational',rental_order_items_operational:'rental_order_items_operational'}[table]||table;let query=sb.from(source).select('*');if(!['inventory_operational','rental_order_items','rental_order_items_financial','rental_order_items_operational','revenue_records','accounting_journal_lines','accounting_accounts','accounting_periods'].includes(table))query=query.order(['rental_order_audit_log','maintenance_audit_log'].includes(table)?'occurred_at':'created_at',{ascending:false});const {data,error}=await query;if(error)throw error;return data||[]}const d=DemoDB.load();return table.startsWith('inventory_')?d.items:table.startsWith('rental_orders')?d.orders:table.startsWith('rental_order_items')?d.orderItems:table==='equipment_maintenances'?d.maint:table==='revenue_records'?d.revenue:table==='rental_payments'?d.payments||[]:table==='rental_order_refunds'?d.refunds||[]:table==='rental_order_audit_log'?d.rentalAudit||[]:table==='maintenance_audit_log'?d.maintenanceAudit||[]:table==='accounting_accounts'?d.accountingAccounts:table==='accounting_journal_entries'?d.accountingEntries:table==='accounting_journal_lines'?d.accountingLines:table==='accounting_periods'?[]:d.profiles}
 async function apiInsert(table,row){if(sb){if(table==='inventory_items'){const {data,error}=await sb.rpc('save_inventory_item',{p_id:null,p_item:row});if(error)throw error;return {id:data}}const {data,error}=await sb.from(table).insert(row).select().single();if(error)throw error;return data}const d=DemoDB.load(),map={inventory_items:'items',rental_orders:'orders',rental_order_items:'orderItems',equipment_maintenances:'maint',revenue_records:'revenue'};row.id=row.id||crypto.randomUUID();d[map[table]].push(row);DemoDB.save(d);return row}
 async function apiUpdate(table,id,patch){if(sb){if(table==='inventory_items'){const {data,error}=await sb.rpc('save_inventory_item',{p_id:id,p_item:patch});if(error)throw error;return {id:data}}const {data,error}=await sb.from(table).update(patch).eq('id',id).select().single();if(error)throw error;return data}const d=DemoDB.load(),map={inventory_items:'items',rental_orders:'orders',equipment_maintenances:'maint',revenue_records:'revenue'};const a=d[map[table]],x=a.find(v=>v.id===id);if(!x)throw new Error(`${table} record tidak ditemukan`);Object.assign(x,patch);DemoDB.save(d);return x}
 async function apiDelete(table,id){if(sb){const {error}=await sb.from(table).delete().eq('id',id);if(error)throw error;return}const d=DemoDB.load(),map={inventory_items:'items',rental_orders:'orders',rental_order_items:'orderItems',equipment_maintenances:'maint',revenue_records:'revenue'};d[map[table]]=d[map[table]].filter(v=>v.id!==id);DemoDB.save(d)}
@@ -79,95 +79,7 @@ async function signUp(full_name,role,email,password){if(sb){const {data,error}=a
 async function signOut(){if(sb){const {error}=await sb.auth.signOut();if(error)throw error}}
 async function getSession(){if(sb){const {data,error}=await sb.auth.getSession();if(error)throw error;return data.session}return null}
 async function getProfile(user){if(!user)return null;if(sb){const {data,error}=await sb.from('users_profile').select('*').eq('id',user.id).maybeSingle();if(error)throw error;return data}return DemoDB.load().profiles[0]}
-async function createRental(order,items,idempotencyKey,dateEvidence={}){if(sb){const estimated=dateEvidence.depositEstimated===true;const {data,error}=await sb.rpc(estimated?'create_rental_order_with_date_evidence':'create_rental_order',estimated?{p_order:order,p_items:items,p_idempotency_key:idempotencyKey,p_deposit_date_is_estimated:true,p_deposit_date_estimate_reason:dateEvidence.depositReason}:{p_order:order,p_items:items,p_idempotency_key:idempotencyKey});if(error)throw error;return {id:data}}if(state.profile?.role==='crew_technician'&&order.deposit_amount>0)throw new Error('Nominal DP hanya dapat dicatat Admin atau Finance');if(dateEvidence.depositEstimated&&state.profile?.role!=='admin')throw new Error('Hanya Admin yang dapat menetapkan tanggal DP sebagai estimasi Owner');if(dateEvidence.depositEstimated&&!dateEvidence.depositReason?.trim())throw new Error('Alasan estimasi tanggal DP wajib diisi');if(Number(order.deposit_amount)>0&&(!order.deposit_received_at||order.deposit_received_at>today()||order.deposit_received_at>order.end_date))throw new Error('Tanggal penerimaan DP wajib diisi, tidak di masa depan, dan tidak setelah akhir rental');const d=DemoDB.load(),existing=d.orders.find(x=>x.idempotency_key===idempotencyKey);if(existing)return existing;order.id=crypto.randomUUID();order.idempotency_key=idempotencyKey;d.orders.push(order);items.forEach(x=>d.orderItems.push({...x,id:crypto.randomUUID(),order_id:order.id}));if(order.deposit_amount>0){const revenue={id:crypto.randomUUID(),order_id:order.id,transaction_date:order.deposit_received_at,transaction_date_is_estimated:Boolean(dateEvidence.depositEstimated),transaction_date_estimate_reason:dateEvidence.depositEstimated?dateEvidence.depositReason.trim():null,amount_recognized:order.deposit_amount,revenue_type:'unearned_revenue',notes:'DP / booking deposit'};d.revenue.push(revenue);if(dateEvidence.depositEstimated){d.transactionDateAudit=d.transactionDateAudit||[];d.transactionDateAudit.push({order_id:order.id,source_type:'deposit',source_id:revenue.id,old_transaction_date:order.deposit_received_at,new_transaction_date:order.deposit_received_at,old_is_estimated:false,new_is_estimated:true,reason:dateEvidence.depositReason.trim(),actor_id:state.profile?.id||'demo',created_at:new Date().toISOString()})}DemoDB.postJournal(d,{date:revenue.transaction_date,description:'[DEMO] Uang muka sewa diterima',sourceType:'rental_advance_receipt',sourceId:revenue.id,lines:[{account_code:'1101',debit:order.deposit_amount},{account_code:'2101',credit:order.deposit_amount}]})}DemoDB.save(d);return order}
-async function postRentalCompletionPeriodAdjustment(orderId,adjustmentDate,reason){
-  if(sb){
-    const {data,error}=await sb.rpc('post_rental_completion_period_adjustment',{
-      p_order_id:orderId,p_adjustment_date:adjustmentDate,p_reason:reason
-    });
-    if(error)throw error;
-    return data;
-  }
-  async function requestRentalCompletionPeriodAdjustment(orderId,reason){
-    if(!sb)throw new Error('Permintaan koreksi periode rental memerlukan koneksi Supabase');
-    if(state.profile?.role!=='admin')throw new Error('Hanya Admin yang dapat mengajukan koreksi periode rental');
-    const {data,error}=await sb.rpc('request_rental_completion_period_adjustment',{
-      p_order_id:orderId,p_reason:reason
-    });
-    if(error)throw error;
-    return data;
-  }
-  throw new Error('Koreksi periode tutup memerlukan database Supabase dan tidak tersedia dalam Mode Demo');
-}
-async function setAccountingPeriodOpen(periodStart,isOpen,reason){
-  if(!sb)throw new Error('Pengelolaan periode akuntansi memerlukan database Supabase');
-  const {error}=await sb.rpc('set_accounting_period_open',{
-    p_period_start:periodStart,p_is_open:isOpen,p_reason:reason
-  });
-  if(error)throw error;
-}
-async function publishAccountingPeriod(periodStart,reason){
-  if(!sb)throw new Error('Publikasi laporan periode memerlukan database Supabase');
-  const {error}=await sb.rpc('publish_accounting_period',{
-    p_period_start:periodStart,p_reason:reason
-  });
-  if(error)throw error;
-}
-async function updateRentalTransactionDate(sourceType,sourceId,newDate,isEstimated,reason){
-  if(!sb)throw new Error('Koreksi tanggal transaksi memerlukan koneksi Supabase');
-  if(state.profile?.role!=='admin')throw new Error('Hanya Admin yang dapat mengoreksi tanggal transaksi');
-  const {data,error}=await sb.rpc('update_rental_transaction_date',{
-    p_source_type:sourceType,
-    p_source_id:sourceId,
-    p_new_date:newDate,
-    p_is_estimated:isEstimated,
-    p_reason:reason
-  });
-  if(error)throw error;
-  return data;
-}
-async function getRentalTransactionDatePolicyVersion(){
-  if(!sb)throw new Error('Verifikasi kebijakan tanggal transaksi memerlukan koneksi Supabase');
-  const {data,error}=await sb.rpc('rental_transaction_date_policy_version');
-  if(error)throw error;
-  return data;
-}
-async function postRentalTransactionDateAdjustment(auditLogId,adjustmentDate,reason){
-  if(!sb)throw new Error('Jurnal penyesuaian tanggal memerlukan koneksi Supabase');
-  if(state.profile?.role!=='finance')throw new Error('Hanya Finance yang dapat mem-post koreksi yang telah disetujui Finance');
-  const {data,error}=await sb.rpc('post_rental_transaction_date_adjustment',{
-    p_audit_log_id:auditLogId,
-    p_adjustment_date:adjustmentDate,
-    p_reason:reason
-  });
-  if(error)throw error;
-  return data;
-}
-async function approveRentalTransactionDateAdjustment(auditLogId,adjustmentDate,reason){
-  if(!sb)throw new Error('Persetujuan koreksi tanggal memerlukan koneksi Supabase');
-  if(state.profile?.role!=='finance')throw new Error('Hanya Finance yang dapat menyetujui koreksi periode tertutup');
-  const {data,error}=await sb.rpc('approve_rental_transaction_date_adjustment',{
-    p_audit_log_id:auditLogId,p_adjustment_date:adjustmentDate,p_reason:reason
-  });
-  if(error)throw error;
-  return data;
-}
-async function rejectRentalTransactionDateAdjustment(auditLogId,reason){
-  if(!sb)throw new Error('Penolakan koreksi tanggal memerlukan koneksi Supabase');
-  if(state.profile?.role!=='finance')throw new Error('Hanya Finance yang dapat menolak koreksi periode tertutup');
-  const {error}=await sb.rpc('reject_rental_transaction_date_adjustment',{
-    p_audit_log_id:auditLogId,p_reason:reason
-  });
-  if(error)throw error;
-}
-async function reRequestRentalTransactionDateAdjustment(auditLogId,reason){
-  if(!sb)throw new Error('Konfirmasi ulang koreksi tanggal memerlukan koneksi Supabase');
-  if(state.profile?.role!=='admin')throw new Error('Hanya Admin yang dapat mengonfirmasi ulang permintaan koreksi lama');
-  const {error}=await sb.rpc('re_request_rental_transaction_date_adjustment',{
-    p_audit_log_id:auditLogId,p_reason:reason
-  });
-  if(error)throw error;
-}
+async function createRental(order,items,idempotencyKey){if(sb){const {data,error}=await sb.rpc('create_rental_order',{p_order:order,p_items:items,p_idempotency_key:idempotencyKey});if(error)throw error;return {id:data}}if(state.profile?.role==='crew_technician'&&order.deposit_amount>0)throw new Error('Nominal DP hanya dapat dicatat Admin atau Finance');const d=DemoDB.load(),existing=d.orders.find(x=>x.idempotency_key===idempotencyKey);if(existing)return existing;order.id=crypto.randomUUID();order.idempotency_key=idempotencyKey;d.orders.push(order);items.forEach(x=>d.orderItems.push({...x,id:crypto.randomUUID(),order_id:order.id}));if(order.deposit_amount>0){const revenue={id:crypto.randomUUID(),order_id:order.id,transaction_date:new Date().toISOString().slice(0,10),amount_recognized:order.deposit_amount,revenue_type:'unearned_revenue',notes:'DP / booking deposit'};d.revenue.push(revenue);DemoDB.postJournal(d,{date:revenue.transaction_date,description:'[DEMO] Uang muka sewa diterima',sourceType:'rental_advance_receipt',sourceId:revenue.id,lines:[{account_code:'1101',debit:order.deposit_amount},{account_code:'2101',credit:order.deposit_amount}]})}DemoDB.save(d);return order}
 async function editUnprocessedRentalBooking(orderId,orderChanges,items,reason){
   if(sb){
     const {data,error}=await sb.rpc('edit_unprocessed_rental_booking',{
@@ -238,10 +150,9 @@ async function setRentalOrderStatus(orderId,status,overduePenalty=0,damageClaim=
   order.order_status=status;
   if(status==='completed'){
     order.damage_claim_amount=damageClaim;
-    const postingDate=order.end_date;
+    const postingDate=new Date().toISOString().slice(0,10);
     const rentalAmount=Number(order.total_amount)||0;
-    const advance=d.revenue.filter(x=>x.order_id===orderId&&x.revenue_type==='unearned_revenue').reduce((sum,x)=>sum+Number(x.amount_recognized),0);
-    if(advance!==Number(order.deposit_amount||0)||advance>rentalAmount)throw new Error('Data uang muka tidak cocok dengan deposit order; rekonsiliasi dahulu');
+    const advance=Math.min(rentalAmount,d.revenue.filter(x=>x.order_id===orderId&&x.revenue_type==='unearned_revenue').reduce((sum,x)=>sum+Number(x.amount_recognized),0));
     const receivable=rentalAmount-advance;
     if(rentalAmount>0){
       const journalLines=[];
@@ -329,12 +240,13 @@ async function hardDeleteErroneousRentalOrder(orderId,confirmation){
       p_confirm_erroneous_test_data:confirmation.testData,
       p_confirm_no_external_cash_movement:confirmation.noCash,
       p_confirm_deposit_test_data:confirmation.depositTestData,
+      p_confirm_penalty_test_data:confirmation.penaltyTestData,
       p_confirm_reports_unpublished:confirmation.reportsUnpublished,
       p_confirm_equipment_returned:confirmation.equipmentReturned
     });
     if(error){
-      if(error.code==='PGRST202'||error.code==='42883'){
-        throw new Error('Fungsi hard delete Supabase tidak ditemukan atau kontraknya tidak cocok. Pastikan fungsi hard_delete_erroneous_rental_order dengan 8 parameter tersedia dan schema cache API sudah diperbarui. Jika masalah terkait rekonsiliasi DP/jurnal, periksa transaksi terlebih dahulu.');
+      if(error.code==='PGRST202'||error.code==='42883'||error.message?.includes('Deposit records and source journals do not reconcile')){
+        throw new Error('Backend Supabase masih menggunakan fungsi hard delete lama atau schema cache belum diperbarui. Terapkan migration 20261104170000 dan 20261104180000 pada proyek yang digunakan aplikasi, lalu muat ulang schema API.');
       }
       throw error;
     }
@@ -458,23 +370,12 @@ async function recognizeUnearnedRevenue(id){
   const advances=d.revenue.filter(x=>x.order_id===order.id&&x.revenue_type==='unearned_revenue').reduce((sum,x)=>sum+Number(x.amount_recognized),0);
   if(advances>Number(order.total_amount))throw new Error('Saldo uang muka melebihi pendapatan rental; rekonsiliasi terlebih dahulu');
   revenue.revenue_type='earned_revenue';
-  revenue.recognition_date=order.end_date;
+  revenue.recognition_date=new Date().toISOString().slice(0,10);
   DemoDB.save(d);
 }
-async function recordRentalPayment(payment,idempotencyKey,dateEvidence={}){
+async function recordRentalPayment(payment,idempotencyKey){
   if(sb){
-    const estimated=dateEvidence.paymentEstimated===true;
-    const {data,error}=await sb.rpc(estimated?'record_rental_payment_with_date_evidence':'record_rental_payment',estimated?{
-      p_order_id:payment.order_id,
-      p_paid_at:payment.paid_at,
-      p_amount:payment.amount,
-      p_payment_method:payment.payment_method,
-      p_reference:payment.reference||null,
-      p_notes:payment.notes||null,
-      p_idempotency_key:idempotencyKey,
-      p_paid_at_is_estimated:true,
-      p_paid_at_estimate_reason:dateEvidence.paymentReason
-    }:{
+    const {data,error}=await sb.rpc('record_rental_payment',{
       p_order_id:payment.order_id,
       p_paid_at:payment.paid_at,
       p_amount:payment.amount,
@@ -487,8 +388,6 @@ async function recordRentalPayment(payment,idempotencyKey,dateEvidence={}){
     return data;
   }
   if(!['admin','finance'].includes(state.profile?.role))throw new Error('Hanya Admin atau Finance yang dapat mencatat pembayaran');
-  if(dateEvidence.paymentEstimated&&state.profile?.role!=='admin')throw new Error('Hanya Admin yang dapat menetapkan tanggal pelunasan sebagai estimasi Owner');
-  if(dateEvidence.paymentEstimated&&!dateEvidence.paymentReason?.trim())throw new Error('Alasan estimasi tanggal pelunasan wajib diisi');
   const d=DemoDB.load(),order=d.orders.find(x=>x.id===payment.order_id);
   if(!order||order.order_status!=='completed')throw new Error('Pembayaran pelunasan hanya dapat dicatat untuk rental yang sudah selesai');
   const entry=d.accountingEntries.find(x=>x.source_type==='rental_completion'&&x.source_id===order.id);
@@ -505,38 +404,30 @@ async function recordRentalPayment(payment,idempotencyKey,dateEvidence={}){
   if(Number(payment.amount)<=0||Number(payment.amount)>remaining)throw new Error(`Pembayaran harus lebih dari 0 dan tidak melebihi sisa piutang ${remaining}`);
   if(payment.paid_at<entry.entry_date)throw new Error('Tanggal pembayaran tidak boleh sebelum tanggal rental selesai');
   if(!['cash','bank_transfer','qris','other'].includes(payment.payment_method))throw new Error('Metode pembayaran tidak valid');
-  const row={...payment,id:crypto.randomUUID(),amount:Number(payment.amount),is_test:false,paid_at_is_estimated:Boolean(dateEvidence.paymentEstimated),paid_at_estimate_reason:dateEvidence.paymentEstimated?dateEvidence.paymentReason.trim():null,idempotency_key:idempotencyKey,created_at:new Date().toISOString()};
+  const row={...payment,id:crypto.randomUUID(),amount:Number(payment.amount),is_test:false,idempotency_key:idempotencyKey,created_at:new Date().toISOString()};
   paid.push(row);d.payments=paid;
-  if(dateEvidence.paymentEstimated){d.transactionDateAudit=d.transactionDateAudit||[];d.transactionDateAudit.push({order_id:order.id,source_type:'settlement',source_id:row.id,old_transaction_date:row.paid_at,new_transaction_date:row.paid_at,old_is_estimated:false,new_is_estimated:true,reason:dateEvidence.paymentReason.trim(),actor_id:state.profile?.id||'demo',created_at:row.created_at})}
   DemoDB.postJournal(d,{date:row.paid_at,description:'[DEMO] Pembayaran piutang rental',sourceType:'rental_payment',sourceId:row.id,lines:[{account_code:'1101',debit:row.amount},{account_code:'1201',credit:row.amount}]});
   const settled=paid.filter(x=>x.order_id===order.id&&!x.is_test).reduce((sum,x)=>sum+Number(x.amount),0);
   order.payment_status=settled>=originalReceivable?'fully_paid':settled>0||Number(order.deposit_amount||0)>0?'partially_paid':'unpaid';
   DemoDB.save(d);
   return row.id;
 }
-async function setMaintenanceStatus(m,status,completionDate=null,dateEvidence={}){
+async function setMaintenanceStatus(m,status){
   if(sb){
-    const estimated=dateEvidence.estimated===true;
-    const {error}=await sb.rpc('set_maintenance_status',{
-      p_id:m.id,p_status:status,p_completion_date:completionDate,
-      p_completion_date_is_estimated:estimated,
-      p_completion_date_estimate_reason:estimated?dateEvidence.reason:null
-    });
+    const {error}=await sb.rpc('set_maintenance_status',{p_id:m.id,p_status:status});
     if(error)throw error;
     return;
   }
   const d=DemoDB.load(),mm=d.maint.find(x=>x.id===m.id),it=d.items.find(x=>x.id===m.item_id);
   if(!mm||!it)throw new Error('Tiket maintenance atau inventory tidak ditemukan');
   if(status==='cancelled')throw new Error('Gunakan aksi Batalkan agar alasan dan audit tercatat');
-  const now=new Date(),today=`${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`;
-  if(status==='completed'&&(!completionDate||completionDate>today))throw new Error('Tanggal selesai wajib diisi dan tidak boleh di masa depan');
   if(mm.status===status)return;
   if(['completed','cancelled'].includes(mm.status))throw new Error('Tiket completed/cancelled tidak dapat dibuka kembali');
   const delta=mm.status==='in_progress'&&status!=='in_progress'?-(mm.units||1):status==='in_progress'&&mm.status!=='in_progress'?(mm.units||1):0;
   if(delta>0&&it.rented_stock+it.maintenance_stock+delta>it.total_stock)throw new Error('Unit maintenance melebihi stok tersedia');
   if(delta<0&&it.maintenance_stock<Math.abs(delta))throw new Error(`Stok maintenance ${it.name} perlu direkonsiliasi`);
   mm.status=status;
-  mm.completion_date=status==='completed'?completionDate:null;
+  mm.completion_date=status==='completed'?new Date().toISOString().slice(0,10):null;
   it.maintenance_stock+=delta;
   it.status=it.maintenance_stock>=it.total_stock&&it.total_stock>0?'maintenance':'ready';
   if(status==='completed'&&Number(mm.cost)>0){

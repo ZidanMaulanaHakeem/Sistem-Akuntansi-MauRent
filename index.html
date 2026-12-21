@@ -31,7 +31,7 @@
 </div>
 
 <div id="appShell" class="hidden min-h-screen">
-<aside id="sidebar" class="sidebar" aria-label="Navigasi utama">
+<aside id="sidebar" class="sidebar">
   <div class="sidebar-brand p-5 flex items-center gap-3"><img class="brand-logo" src="assets/maurent-logo.png" alt="Logo MauRent"><div class="brand-text"><small>SIA RENTAL EVENT</small></div></div>
   <nav class="px-3 space-y-1">
     <button class="nav-item active" data-page="dashboard"><i class="fa-solid fa-gauge"></i><span>Dashboard</span></button>
@@ -43,9 +43,8 @@
   </nav>
   <div class="mt-auto p-4"><div class="user-card"><div class="avatar" id="userAvatar">M</div><div class="min-w-0"><b id="sideUser">MauRent User</b><small id="sideRole">Crew</small></div><button id="logoutBtn" title="Logout"><i class="fa-solid fa-arrow-right-from-bracket"></i></button></div></div>
 </aside>
-<button id="navBackdrop" class="nav-backdrop" type="button" aria-label="Tutup navigasi"></button>
 <main class="main">
-<header class="topbar"><button id="collapseBtn" class="icon-btn" aria-label="Buka navigasi" aria-controls="sidebar" aria-expanded="true"><i class="fa-solid fa-bars"></i></button><div><h2 id="pageTitle">Dashboard</h2><p id="pageSub" class="text-xs text-slate-500">Operational overview & accounting monitor</p></div><div class="topbar-user"><b id="headerUser">MauRent User</b><span id="headerRole">Crew</span></div><div class="topbar-actions"><button id="notificationBtn" class="icon-btn notification-button" title="Pusat notifikasi" aria-label="Buka pusat notifikasi" onclick="openDashboardNotifications()"><i class="fa-regular fa-bell"></i><span id="notificationCount" class="notification-count">0</span></button><span id="modeBadge" class="badge badge-indigo">DEMO MODE</span><button id="refreshBtn" class="icon-btn" title="Muat ulang data" aria-label="Muat ulang data"><i class="fa-solid fa-rotate"></i></button></div></header>
+<header class="topbar"><button id="collapseBtn" class="icon-btn" aria-label="Toggle sidebar"><i class="fa-solid fa-bars"></i></button><div><h2 id="pageTitle">Dashboard</h2><p id="pageSub" class="text-xs text-slate-500">Operational overview & accounting monitor</p></div><div class="topbar-user"><b id="headerUser">MauRent User</b><span id="headerRole">Crew</span></div><div class="topbar-actions"><button id="notificationBtn" class="icon-btn notification-button" title="Pusat notifikasi" aria-label="Buka pusat notifikasi" onclick="openDashboardNotifications()"><i class="fa-regular fa-bell"></i><span id="notificationCount" class="notification-count">0</span></button><span id="modeBadge" class="badge badge-indigo">DEMO MODE</span><button id="refreshBtn" class="icon-btn" title="Muat ulang data" aria-label="Muat ulang data"><i class="fa-solid fa-rotate"></i></button></div></header>
 <section id="page-dashboard" class="page p-6"></section>
 <section id="page-inventory" class="page p-6 hidden"></section>
 <section id="page-rentals" class="page p-6 hidden"></section>
